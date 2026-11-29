@@ -285,8 +285,8 @@ class App(tk.Tk):
                         foreground=TEXT, rowheight=26, borderwidth=0, font=FONT_SMALL)
         style.configure("Treeview.Heading", background="#F3F4F6", foreground=MUTED,
                         relief="flat", font=("Microsoft YaHei UI", 9, "bold"))
-        style.map("Treeview", background=[("selected", ACCENT_LIGHT)],
-                  foreground=[("selected", TEXT)])
+        # 只改选中底色，不动前景色——否则 tag 的红/绿/灰会被统一成深灰
+        style.map("Treeview", background=[("selected", "#E3EEFF")])
         style.configure("TCombobox", padding=5, arrowsize=14)
         style.map("TCombobox",
                   fieldbackground=[("readonly", FIELD)],
