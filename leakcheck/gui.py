@@ -1138,6 +1138,8 @@ class App(tk.Tk):
                 ".iso", ".bin", ".pyc"}
 
         def accept(path: Path) -> None:
+            if path.name.startswith("~$") or path.name.startswith(".~"):
+                return                      # Office 打开时留下的锁文件
             if path.suffix.lower() in skip:
                 return
             text = self._read_any(path)
@@ -1380,6 +1382,7 @@ class App(tk.Tk):
                 return
 
             from . import pii as pii_mod
+            from .anchor_match import find_anchor_docs
             from .pii import Settings as PiiSettings
             pii_settings = PiiSettings.load(PRIVACY_RULES)
             total = 0
@@ -1491,6 +1494,7 @@ class App(tk.Tk):
                 return
 
             from . import pii as pii_mod
+            from .anchor_match import find_anchor_docs
             from .pii import Settings as PiiSettings
             pii_settings = PiiSettings.load(PRIVACY_RULES)
             ref = self._ref_lib()
@@ -1512,6 +1516,28 @@ class App(tk.Tk):
                         continue
                     kept.append(item)
                 result.findings = kept
+
+                # 表格改写成散文时，字面抓不到，但数字/期限能对上
+                anchor_rows = []
+                if not result.findings:
+                    try:
+                        idx = casc.matcher.index
+                        anchor_rows = find_anchor_docs(
+                            payload, list(zip(idx.names, idx.texts)))[:2]
+                    except Exception:                    # noqa: BLE001
+                        anchor_rows = []
+
+                if not result.findings and anchor_rows:
+                    total_hits += 1
+                    for doc_id, shared in anchor_rows:
+                        self._row(name, "B 级",
+                                  f"{doc_id} · 事实重合 {len(shared)} 项："
+                                  f"{'、'.join(shared[:5])}", "bad", cost)
+                    if hint:
+                        self._row(name, "提示", hint, "warn", cost)
+                    for warn in result.warnings:
+                        self._row(name, "注意", warn, "warn", cost)
+                    continue
 
                 if not result.findings:
                     detail = ("公共引用（名言/法条），不计泄露" if public_n
@@ -1585,7 +1611,7 @@ class App(tk.Tk):
                 continue
             if target.is_dir():
                 for file in sorted(target.rglob("*")):
-                    if not file.is_file():
+                    if not file.is_file() or file.name.startswith("~$"):
                         continue
                     text = self._read_any(file)
                     if text:

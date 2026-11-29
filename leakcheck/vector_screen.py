@@ -94,18 +94,21 @@ def find_local_models() -> dict[str, list[Path]]:
     return out
 
 # ---------------------------------------------------------------- 锚点
-_NUM_RE = re.compile(r"\d[\d,.]*\d|\d")
+_THOUSAND = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+_NUM_RE = re.compile(r"\d+(?:\.\d+)?")
 _CN_FRAC_RE = re.compile(r"[百千万]分之[一二三四五六七八九十百千零两\d]+")
 _CN_QTY_RE = re.compile(r"[一二三四五六七八九十百千万两\d]+\s*(?:年|个月|月|日|天|期|次|人|万元|亿元|元)")
 
 
 def anchors(text: str) -> set[str]:
-    """抽出可核对的具体事实：数字、百分比、期限、金额。"""
-    out: set[str] = set()
-    for m in _NUM_RE.finditer(text):
-        v = m.group(0).replace(",", "").rstrip(".").strip(".")
-        if len(v) >= 3:              # 两位数太容易撞，至少要三位
-            out.add(v)
+    """抽出可核对的具体事实：数字、百分比、期限、金额。
+
+    先把「千分位逗号」去掉（2,860 → 2860），只处理逗号后正好三位、
+    且后面不再接数字的情况，避免把 CSV 里的「2860,2026」粘成一体。
+    """
+    clean = _THOUSAND.sub("", text)
+    out = {m.group(0) for m in _NUM_RE.finditer(clean)
+           if len(m.group(0).replace(".", "")) >= 3}
     out.update(_CN_FRAC_RE.findall(text))
     out.update(_CN_QTY_RE.findall(text))
     return out

@@ -508,7 +508,22 @@ def cmd_scan(args) -> int:
         pii_hits = pii_mod.scan(payload)
         pii_total += len(pii_hits)
 
-        if result.findings:
+        anchor_rows = []
+        if not result.findings:
+            try:
+                idx = cascade.matcher.index
+                from .anchor_match import find_anchor_docs
+                anchor_rows = find_anchor_docs(
+                    payload, list(zip(idx.names, idx.texts)))[:2]
+            except Exception:                        # noqa: BLE001
+                anchor_rows = []
+        if anchor_rows:
+            for doc_id, shared in anchor_rows:
+                print(f"\n[B] 事实重合（改写成散文/表格形式）")
+                print(f"   命中  {doc_id}")
+                print(f"   共享  {'、'.join(shared[:8])}")
+
+        if result.findings or anchor_rows:
             total_hits += 1
 
         if args.json:
@@ -526,6 +541,8 @@ def cmd_scan(args) -> int:
             best = result.findings[0] if result.findings else None
             detail = (f"{best.doc_id} · {best.length} 字" if best
                       else ("公共引用，不计泄露" if public_n else "没有发现重合内容"))
+            if anchor_rows:
+                detail += f"   [事实重合 {len(anchor_rows[0][1])} 项]"
             if pii_hits:
                 detail += f"   [隐私 {pii_mod.summary(pii_hits)}]"
             print(f"{name:<28} {top:>4}   {detail}")
@@ -539,7 +556,7 @@ def cmd_scan(args) -> int:
                       f"  <->  文档[{f.doc_span[0]}:{f.doc_span[1]}]")
                 for e in f.evidence:
                     print(f"   · {e}")
-        else:
+        elif not anchor_rows:
             print("\n[放行] 没有发现与敏感库重合的内容")
 
         if pii_hits:
@@ -575,6 +592,8 @@ def _iter_payloads(target: Path):
                 except Exception:                    # noqa: BLE001
                     continue
             else:
+                if file.name.startswith("~$"):
+                    continue
                 text = read_text(file, PAYLOAD_MAX_BYTES)
             if text is not None and text.strip():
                 yield file.name, text
