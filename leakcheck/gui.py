@@ -169,6 +169,7 @@ class App(tk.Tk):
         self._source_binding: dict = {}
         self._source_buttons: dict = {}
         self._public_ref = None
+        self.runs: list[dict] = []          # 本次会话的检测历史
         self.current_page = "build"
 
         self._ensure_data_files()
@@ -1057,6 +1058,8 @@ class App(tk.Tk):
         self.result_hint.pack(side="left", padx=12)
         self.time_lbl = tk.Label(head, text="", bg=CARD, fg=MUTED, font=FONT_SMALL)
         self.time_lbl.pack(side="right", padx=12)
+        self.hist_btn = self._soft_button(head, "历史 (0)", self._show_history, pad=10)
+        self.hist_btn.pack(side="right", padx=(0, 8))
 
         cols = ("item", "result", "detail", "cost")
         self.tree = ttk.Treeview(frame, columns=cols, show="headings", height=6)
@@ -1101,6 +1104,81 @@ class App(tk.Tk):
         self.bind("<F5>", lambda _e: self._run_current())
         self.bind("<Control-o>", lambda _e: self._pick_build_dir())
         self.bind("<Escape>", lambda _e: self.destroy())
+
+    def _archive_run(self, title: str) -> None:
+        """把刚跑完的结果存进本次会话的历史。"""
+        import time as _t
+        rows = list(getattr(self, "_job_rows", []))
+        if not rows:
+            return
+        self.runs.insert(0, {
+            "time": _t.strftime("%H:%M:%S"),
+            "title": title,
+            "summary": self.status.cget("text"),
+            "timing": self.time_lbl.cget("text"),
+            "rows": rows,
+        })
+        del self.runs[20:]
+        self.hist_btn.config(text=f"历史 ({len(self.runs)})")
+
+    def _show_history(self) -> None:
+        if not self.runs:
+            messagebox.showinfo("历史记录", "本次打开程序还没有跑过检测。")
+            return
+        win = tk.Toplevel(self)
+        win.title("历史检测（本次打开程序）")
+        win.configure(bg=BG)
+        win.transient(self)
+        win.geometry(f"760x420+{self.winfo_rootx() + 120}+{self.winfo_rooty() + 100}")
+
+        tk.Label(win, text="双击一条可回看当时的结果", bg=BG, fg=MUTED,
+                 font=("Microsoft YaHei UI", 8)).pack(anchor="w", padx=16, pady=(12, 4))
+
+        frame = tk.Frame(win, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
+        frame.pack(fill="both", expand=True, padx=16)
+        box = tk.Listbox(frame, font=FONT_SMALL, bg=FIELD, fg=TEXT, relief="flat",
+                         activestyle="none")
+        box.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=6)
+        bar = ttk.Scrollbar(frame, orient="vertical", command=box.yview)
+        bar.pack(side="right", fill="y", pady=6, padx=(0, 6))
+        box.configure(yscrollcommand=bar.set)
+
+        for run in self.runs:
+            box.insert("end", f"{run['time']}  {run['title']:<8}  "
+                              f"{len(run['rows'])} 行  ·  {run['summary'][:46]}")
+        box.selection_set(0)
+
+        def view(_e=None) -> None:
+            sel = box.curselection()
+            if not sel:
+                return
+            run = self.runs[int(sel[0])]
+            self._clear_results()
+            for values, tag in run["rows"]:
+                self.tree.insert("", "end", values=values, tags=(tag,))
+            self.result_hint.config(
+                text=f"历史记录 · {run['time']} · {run['title']}")
+            self.time_lbl.config(text=run["timing"])
+            self._set_status(f"正在查看历史：{run['time']} {run['title']}（{len(run['rows'])} 行）")
+            win.destroy()
+
+        box.bind("<Double-Button-1>", view)
+        btns = tk.Frame(win, bg=BG)
+        btns.pack(fill="x", padx=16, pady=12)
+        self._soft_button(btns, "返回本次运行", self._show_latest, pad=16).pack(side="left")
+        self._soft_button(btns, "查看", view, primary=True, pad=20).pack(side="right")
+        self._soft_button(btns, "关闭", win.destroy, pad=16).pack(side="right", padx=(0, 8))
+
+    def _show_latest(self) -> None:
+        if not self.runs:
+            return
+        run = self.runs[0]
+        self._clear_results()
+        for values, tag in run["rows"]:
+            self.tree.insert("", "end", values=values, tags=(tag,))
+        self.result_hint.config(text=f"本次运行 · {run['time']} · {run['title']}")
+        self.time_lbl.config(text=run["timing"])
+        self._set_status(run["summary"])
 
     def _run_current(self) -> None:
         mapping = {"build": self.run_build, "paths": self.run_paths,
@@ -1183,10 +1261,8 @@ class App(tk.Tk):
             return
         self._clear_results()
         self._job_failed = False
-        self._source_map: dict = {}
-        self._source_binding: dict = {}
-        self._source_buttons: dict = {}
-        self._public_ref = None
+        # 注意：不要在这里重置 _source_map / _source_binding / runs，
+        # 那会让「数据来源」在第一次扫描后失效、历史记录被清空。
         self.result_hint.config(text=name)
         self.progress.pack(side="right", padx=16, pady=9)
         self.progress.start(12)
@@ -1199,6 +1275,7 @@ class App(tk.Tk):
             except Exception as exc:                    # noqa: BLE001
                 self.events.put(("error", f"{type(exc).__name__}: {exc}"))
 
+        self._job_rows = []
         self.worker = threading.Thread(target=run, daemon=True)
         self.worker.start()
 
@@ -1210,6 +1287,7 @@ class App(tk.Tk):
                     item, result, detail, tag, cost = payload   # type: ignore[misc]
                     self.tree.insert("", "end", values=(item, result, detail, cost),
                                      tags=(tag,))
+                    self._job_rows.append(((item, result, detail, cost), tag))
                 elif kind == "done":
                     self.progress.stop()
                     self.progress.pack_forget()
@@ -1218,6 +1296,7 @@ class App(tk.Tk):
                         self._set_status(detail or f"完成：{payload}", GREEN)
                     self.dot.config(fg=GREEN)
                     self._refresh_header()
+                    self._archive_run(str(payload))
                 elif kind == "status":
                     self._status_detail = str(payload)
                     self._set_status(str(payload))
@@ -1588,12 +1667,17 @@ class App(tk.Tk):
         self._start_job("两阶扫描", job)
 
     def _payload_sensitive_hint(self, path: Path) -> str:
-        """关键词只用来判断待检测文档的路径敏不敏感。"""
+        """只按关键词判断待检测文档的路径；内置的扩展名规则不参与。
+
+        之前这里用了完整的 PathPolicy，于是任何 .pdf 都会被标「路径敏感
+        （扩展名 .pdf）」——那是给敏感库用的规则，放在待检测侧没有意义。
+        """
         try:
-            policy = PathPolicy()
-            if KEYWORDS.exists():
-                from .pathpolicy import rules_from_keywords
-                policy.prepend_includes(rules_from_keywords(KEYWORDS))
+            from .pathpolicy import rules_from_keywords
+            rules = rules_from_keywords(KEYWORDS) if KEYWORDS.exists() else []
+            if not rules:
+                return ""
+            policy = PathPolicy(rules=rules)
             decision = policy.check(str(path))
         except Exception:                        # noqa: BLE001
             return ""
