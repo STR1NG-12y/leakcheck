@@ -51,17 +51,24 @@ class TestPiiScan(unittest.TestCase):
 
 
 class TestPublicRef(unittest.TestCase):
+    QUOTES = ["千里之行始于足下", "双方本着平等自愿诚实信用的原则",
+              "实事求是", "高度重视"]
+
     def test_famous_quote_matched(self) -> None:
-        ref = PublicRef()
+        ref = PublicRef(extra_lines=self.QUOTES)
         self.assertIsNotNone(ref.match("千里之行，始于足下。"))
 
     def test_legal_boilerplate_matched(self) -> None:
-        ref = PublicRef()
+        ref = PublicRef(extra_lines=self.QUOTES)
         self.assertIsNotNone(ref.match("双方本着平等自愿、诚实信用的原则，签订本合同。"))
 
     def test_specific_clause_not_matched(self) -> None:
-        ref = PublicRef()
+        ref = PublicRef(extra_lines=self.QUOTES)
         self.assertIsNone(ref.match("本合同总金额为人民币壹仟贰佰捌拾万元整，分四期支付。"))
+
+    def test_four_char_entry(self) -> None:
+        ref = PublicRef(extra_lines=self.QUOTES)
+        self.assertIsNotNone(ref.match("实事求是，因地制宜。"))
 
     def test_user_lines_appended(self) -> None:
         ref = PublicRef(extra_lines=["# 注释", "本公司固定表述一段话"])

@@ -255,6 +255,12 @@ class App(tk.Tk):
                 PRIVACY_RULES.write_text(DEFAULT_RULES, encoding="utf-8")
             except Exception:                      # noqa: BLE001
                 pass
+        if not PUBLIC_REF.exists():
+            try:
+                from .publicref import DEFAULT_PUBLIC
+                PUBLIC_REF.write_text(DEFAULT_PUBLIC, encoding="utf-8")
+            except Exception:                      # noqa: BLE001
+                pass
         if not KEYWORDS.exists():
             try:
                 KEYWORDS.write_text(DEFAULT_KEYWORDS, encoding="utf-8")
