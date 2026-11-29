@@ -78,8 +78,25 @@ def winnow(hashes: Sequence[int], w: int) -> list[tuple[int, int]]:
     return out
 
 
-def fingerprint(text: str, cfg: Config) -> list[tuple[int, int]]:
-    """规范文本 → [(位置, 哈希)]。**入参必须是已归一化的文本**。"""
+def fingerprint(text: str, cfg: Config,
+                breaks: set[int] | None = None) -> list[tuple[int, int]]:
+    """规范文本 → [(位置, 哈希)]。**入参必须是已归一化的文本**。
+
+    ``breaks``：被删除的公共引用留下的“断点”（骨架下标）。跨断点的窗口
+    既不计算也不参与抽稀，等价于把文本切成若干段分别做指纹——这样既不会
+    让前后片段拼出假重合，也不需要插入任何哨兵字符去参与哈希。
+    """
     if len(text) < cfg.k:
         return []
-    return winnow(rolling_hashes(codepoints(text), cfg.k), cfg.w)
+    if not breaks:
+        return winnow(rolling_hashes(codepoints(text), cfg.k), cfg.w)
+
+    out: list[tuple[int, int]] = []
+    start = 0
+    for b in sorted(breaks) + [len(text)]:
+        seg = text[start:b]
+        if len(seg) >= cfg.k:
+            for pos, h in winnow(rolling_hashes(codepoints(seg), cfg.k), cfg.w):
+                out.append((pos + start, h))
+        start = b
+    return out

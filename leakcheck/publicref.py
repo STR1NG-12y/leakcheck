@@ -62,15 +62,42 @@ class PublicRef:
 
     # -------------------------------------------------- 判定
     def match(self, span: str) -> str | None:
-        """命中返回对应的公共条目，否则 None。"""
+        """命中返回覆盖最多的公共条目，否则 None。
+
+        覆盖率按“片段里所有公共条目的并集”算：一条长句可能由几个公共片段
+        拼成（如法条的前半句 + 原则表述），单看某一条会低估。
+        """
         norm = _norm(span)
         if len(norm) < self.min_len:
             return None
+
+        covered: list[tuple[int, int]] = []
+        best_entry, best_len = None, 0
         for entry in self.entries:
-            if entry in norm:
-                return entry
+            start = norm.find(entry)
+            while start != -1:
+                covered.append((start, start + len(entry)))
+                if len(entry) > best_len:
+                    best_entry, best_len = entry, len(entry)
+                start = norm.find(entry, start + 1)
             if norm in entry and len(norm) / len(entry) >= 0.8:
                 return entry
+
+        if not covered:
+            return None
+        covered.sort()
+        merged: list[list[int]] = []
+        for a, b in covered:
+            if merged and a <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], b)
+            else:
+                merged.append([a, b])
+        total = sum(b - a for a, b in merged)
+        union_ratio = total / len(norm)
+        longest_ratio = best_len / len(norm)
+        # 两个口径取其一：并集过半，或最长单条占三成（应对片段从公共句中间截断）
+        if union_ratio >= 0.5 or longest_ratio >= 0.3:
+            return best_entry
         return None
 
     def __len__(self) -> int:

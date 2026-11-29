@@ -135,3 +135,21 @@ class TestPiiSettings(unittest.TestCase):
         st.customs.append(CustomRule("病历号", ["病历号", "住院号"], "alpha", "", "", "P0"))
         hits = pii.scan("患者病历号：ZY2026001234", settings=st)
         self.assertTrue(any(h.kind == "病历号" and h.level == "P0" for h in hits))
+
+class TestPublicCoverage(unittest.TestCase):
+    QUOTES = ["高度重视", "依据中华人民共和国民法典及相关法律法规",
+              "本着平等自愿诚实信用的原则"]
+
+    def test_short_span_is_public(self) -> None:
+        ref = PublicRef(extra_lines=self.QUOTES)
+        self.assertIsNotNone(ref.match("我们高度重视"))
+
+    def test_long_span_with_one_word_is_not(self) -> None:
+        ref = PublicRef(extra_lines=self.QUOTES)
+        span = "我们高度重视客户信息保护，合同总金额为壹仟贰佰捌拾万元整，分四期支付"
+        self.assertIsNone(ref.match(span))
+
+    def test_mid_entry_span_is_public(self) -> None:
+        ref = PublicRef(extra_lines=self.QUOTES)
+        span = "和国民法典》及相关法律法规，本着平等自愿、诚实信用的原则，就数据中台建设与运维服务事宜"
+        self.assertIsNotNone(ref.match(span))

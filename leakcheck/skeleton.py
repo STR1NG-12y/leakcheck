@@ -22,6 +22,7 @@
 """
 
 from __future__ import annotations
+import re
 
 from dataclasses import dataclass, field
 
@@ -96,6 +97,7 @@ def cn_to_int(text: str) -> int | None:
 class Skeleton:
     text: str
     spans: list[tuple[int, int]] = field(default_factory=list)   # 骨架字符 → 原文 [start, len)
+    breaks: set[int] = field(default_factory=set)                # 公共引用被删后留下的断点
 
     def orig_range(self, start: int, end: int) -> tuple[int, int]:
         """骨架区间 [start, end) → 原文区间。"""
@@ -254,13 +256,43 @@ def _skip_word(text: str, pos: int) -> int:
     return j - pos if word in EN_STOPWORDS else 0
 
 
-def skeletonize(text: str) -> Skeleton:
-    """生成骨架 + 字符级位置映射。**入参必须是已归一化的文本。**"""
+def _phrase_regex(phrases: tuple[str, ...]) -> re.Pattern | None:
+    """把公共短语编译成一个正则：字符之间允许标点/空白。"""
+    if not phrases:
+        return None
+    sep = r"[\s，。；：、！？,.;:!?（）()《》“”‘’\-—…]*"
+    parts = []
+    for ph in sorted(phrases, key=len, reverse=True):
+        clean = [c for c in ph if not c.isspace()]
+        if len(clean) < 4:
+            continue
+        parts.append(sep.join(re.escape(c) for c in clean))
+    if not parts:
+        return None
+    return re.compile("|".join(f"(?:{p})" for p in parts))
+
+
+def skeletonize(text: str, phrases: tuple[str, ...] = ()) -> Skeleton:
+    """生成骨架 + 字符级位置映射。**入参必须是已归一化的文本。**
+
+    ``phrases``：公共引用短语。命中处直接从骨架里删掉，并记下断点位置——
+    断点不进入哈希（不会参与 n-gram），只用于阻止前后片段拼接。
+    """
     out: list[str] = []
     spans: list[tuple[int, int]] = []
+    breaks: set[int] = set()
+    drop = _phrase_regex(phrases)
     i, n = 0, len(text)
 
     while i < n:
+        # 0) 公共引用：整段跳过，并在骨架里留一个断点
+        if drop is not None:
+            m = drop.match(text, i)
+            if m and m.end() > i:
+                breaks.add(len(out))
+                spans.append((i, m.end() - i))
+                i = m.end()
+                continue
         ch = text[i]
 
         # 1) 阿拉伯数字（含负号/小数/千分位）→ [NUM:v]
@@ -314,7 +346,7 @@ def skeletonize(text: str) -> Skeleton:
         spans.append((i, 1))
         i += 1
 
-    return Skeleton(text="".join(out), spans=spans)
+    return Skeleton(text="".join(out), spans=spans, breaks=breaks)
 
 
 # ---------------------------------------------------------------- LCS
@@ -349,10 +381,10 @@ class SkeletonIndex:
 
     def add(self, doc_id: str, text: str, tag: str = "", path: str = "") -> int:
         norm = normalize(text, self.cfg)
-        sk = skeletonize(norm)
+        sk = skeletonize(norm, self.cfg.public_phrases)
         self.skeletons.append(sk)
         self.orig.append(norm)
-        return self.index.add(doc_id, sk.text, tag, path)
+        return self.index.add(doc_id, sk.text, tag, path, breaks=sk.breaks)
 
     @property
     def doc_count(self) -> int:
@@ -362,11 +394,11 @@ class SkeletonIndex:
         """对一条（已归一化的）待检测文本做骨架对照。"""
         if not payload_norm or not self.index.doc_count:
             return []
-        sk = skeletonize(payload_norm)
+        sk = skeletonize(payload_norm, self.cfg.public_phrases)
         if len(sk.text) < self.cfg.sk_k:
             return []
 
-        fps = fingerprint(sk.text, self.sk_cfg)
+        fps = fingerprint(sk.text, self.sk_cfg, sk.breaks)
         if not fps:
             return []
 

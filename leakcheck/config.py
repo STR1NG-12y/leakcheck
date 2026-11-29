@@ -47,7 +47,9 @@ class Config:
     stage3_budget_ms: int = 200    # 单条文本三阶时间预算
     rerank: bool = False           # 是否启用 cross-encoder 精排（默认为关）
     # ---- OCR ----
-    ocr_min_run: int = 16          # 来自 OCR 的块，告警门槛可以更低
+    ocr_min_run: int = 16
+    #: 公共引用短语（骨架层直接删除，不参与哈希）
+    public_phrases: tuple[str, ...] = ()          # 来自 OCR 的块，告警门槛可以更低
     # ---- 资源上限 ----
     max_text_chars: int = 2_000_000  # 单条文本处理上限
 

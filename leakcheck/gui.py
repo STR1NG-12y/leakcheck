@@ -1367,7 +1367,7 @@ class App(tk.Tk):
                                  "- 也可能是纯图片扫描件（需要 OCR）"))
                 return
             from .cascade import Cascade
-            casc = Cascade(self.cfg)
+            casc = Cascade(self._cfg_public())
             for doc_id, tag, text in docs:
                 casc.add(doc_id, text, tag, doc_id)
             target = self._resolve_index_path(out)
@@ -1508,6 +1508,15 @@ class App(tk.Tk):
         self._start_job("语义筛选", job)
 
     # ------------------------------------------------------------ 任务：两阶扫描
+    def _cfg_public(self):
+        """把 公共引用.txt 的短语注入配置，建索引/查询两侧共用。"""
+        try:
+            from .publicref import PublicRef
+            ref = PublicRef(PUBLIC_REF if PUBLIC_REF.exists() else None)
+            return self.cfg.with_(public_phrases=tuple(sorted(ref.entries)))
+        except Exception:                        # noqa: BLE001
+            return self.cfg
+
     def _ref_lib(self):
         """公共引用库：只加载一次。"""
         if self._public_ref is None:
@@ -1567,7 +1576,7 @@ class App(tk.Tk):
                     from .pathpolicy import rules_from_keywords
                     policy.prepend_includes(rules_from_keywords(KEYWORDS))
                 docs = self._collect_any(self._split_paths(directory))
-                casc = Cascade(self.cfg)
+                casc = Cascade(self._cfg_public())
                 for doc_id, tag, text in docs:
                     casc.add(doc_id, text, tag, doc_id)
                 doc_count = len(docs)

@@ -21,7 +21,7 @@ from .skeleton import Skeleton, SkeletonIndex
 from .types import Hit
 
 #: 两阶索引的格式版本（与单层 Index 的版本分开，避免混用）
-_CASCADE_VERSION = 1
+_CASCADE_VERSION = 2
 
 LEVEL_DESC = {
     "A": "逐字命中",
@@ -122,7 +122,7 @@ class Cascade:
             "matcher": self.matcher.index.to_payload(),
             "skeleton": {
                 "index": self.skeleton.index.to_payload(),
-                "skeletons": [(s.text, s.spans) for s in self.skeleton.skeletons],
+                "skeletons": [(s.text, s.spans, s.breaks) for s in self.skeleton.skeletons],
                 "orig": self.skeleton.orig,
             },
         }
@@ -143,8 +143,9 @@ class Cascade:
         sk = payload["skeleton"]
         sk_index = Index.from_payload(sk["index"])
         casc.skeleton.index = sk_index
-        casc.skeleton.skeletons = [Skeleton(text=text, spans=list(spans))
-                                   for text, spans in sk["skeletons"]]
+        casc.skeleton.skeletons = [Skeleton(text=item[0], spans=list(item[1]),
+                                           breaks=set(item[2]) if len(item) > 2 else set())
+                                   for item in sk["skeletons"]]
         casc.skeleton.orig = list(sk["orig"])
         return casc
 

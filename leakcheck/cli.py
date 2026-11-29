@@ -125,7 +125,7 @@ def cmd_build(args) -> int:
     from .cascade import Cascade
 
     cfg = Config(k=args.k, w=args.w)
-    casc = Cascade(cfg)
+    casc = Cascade(_cfg_public(cfg))
     policy = _load_policy(args)
 
     if args.dir:
@@ -454,7 +454,7 @@ def cmd_scan(args) -> int:
         cascade = Cascade.load(args.index)
         print(f"已加载索引：{args.index}（{len(cascade)} 份）")
     else:
-        cascade = Cascade(Config(k=args.k, w=args.w))
+        cascade = Cascade(_cfg_public(Config(k=args.k, w=args.w)))
 
     if args.index:
         pass
@@ -690,6 +690,16 @@ def cmd_screen(args) -> int:
         snippet = h.chunk.replace("\n", " ")[:60]
         print(f"          {snippet}…")
     return 0
+
+
+def _cfg_public(cfg):
+    """把程序目录下 公共引用.txt 的短语注入配置。"""
+    try:
+        from .publicref import PublicRef, default_path
+        ref = PublicRef(default_path())
+        return cfg.with_(public_phrases=tuple(sorted(ref.entries)))
+    except Exception:                            # noqa: BLE001
+        return cfg
 
 
 def build_parser() -> argparse.ArgumentParser:

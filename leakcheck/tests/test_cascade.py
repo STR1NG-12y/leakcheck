@@ -317,3 +317,22 @@ class TestAnchors(unittest.TestCase):
     def test_short_numbers_ignored(self) -> None:
         from leakcheck.vector_screen import anchors
         self.assertNotIn("10", anchors("交期 10 天"))
+
+class TestPublicPhraseDrop(unittest.TestCase):
+    def test_phrase_removed_with_break(self) -> None:
+        from leakcheck.skeleton import skeletonize
+        sk = skeletonize("我们高度重视客户信息保护，合同金额一千万",
+                         ("高度重视",))
+        self.assertNotIn("高度重视", sk.text)
+        self.assertTrue(sk.breaks)          # 留了断点
+
+    def test_break_prevents_crossing_windows(self) -> None:
+        from leakcheck.config import Config
+        from leakcheck.fingerprint import fingerprint
+        cfg = Config()
+        text = "甲乙丙丁戊己庚辛壬癸" * 3
+        plain = fingerprint(text, cfg)
+        broken = fingerprint(text, cfg, breaks={15})
+        self.assertLess(len(broken), len(plain))
+        for pos, _h in broken:
+            self.assertFalse(pos < 15 < pos + cfg.k)

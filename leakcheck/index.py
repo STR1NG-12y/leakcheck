@@ -54,7 +54,8 @@ class Index:
         self.dup_skipped = 0          # 因 max_dup_per_doc 被跳过的高频 k-gram 命中数
 
     # ------------------------------------------------------------ 写入
-    def add(self, doc_id: str, text: str, tag: str = "", path: str = "") -> int:
+    def add(self, doc_id: str, text: str, tag: str = "", path: str = "",
+            breaks: set[int] | None = None) -> int:
         """登记一份敏感内容，返回写入的指纹数量（短内容返回 0）。"""
         if doc_id in self._by_id:
             raise ValueError(f"文档 id 重复: {doc_id}")
@@ -73,7 +74,7 @@ class Index:
             added = 0
             cap = self.cfg.max_dup_per_doc
             seen: dict[str, int] = {}
-            for pos, h in fingerprint(text, self.cfg):
+            for pos, h in fingerprint(text, self.cfg, breaks):
                 # 同一 (doc, k-gram) 最多登记 cap 个位置：
                 # 重复段落不再无限膨胀，但保留前 cap 个连续位置，对角线仍成立。
                 gram = text[pos:pos + self.cfg.k]
