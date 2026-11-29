@@ -93,6 +93,29 @@ def find_local_models() -> dict[str, list[Path]]:
     out["st"] = sorted(d for d in root.iterdir() if (d / "config.json").exists())
     return out
 
+# ---------------------------------------------------------------- 锚点
+_NUM_RE = re.compile(r"\d[\d,.]*\d|\d")
+_CN_FRAC_RE = re.compile(r"[百千万]分之[一二三四五六七八九十百千零两\d]+")
+_CN_QTY_RE = re.compile(r"[一二三四五六七八九十百千万两\d]+\s*(?:年|个月|月|日|天|期|次|人|万元|亿元|元)")
+
+
+def anchors(text: str) -> set[str]:
+    """抽出可核对的具体事实：数字、百分比、期限、金额。"""
+    out: set[str] = set()
+    for m in _NUM_RE.finditer(text):
+        v = m.group(0).replace(",", "").rstrip(".").strip(".")
+        if len(v) >= 3:              # 两位数太容易撞，至少要三位
+            out.add(v)
+    out.update(_CN_FRAC_RE.findall(text))
+    out.update(_CN_QTY_RE.findall(text))
+    return out
+
+
+def shared_anchors(a: str, b: str) -> set[str]:
+    """两段文本共享的具体事实；为空说明只是同话题。"""
+    return anchors(a) & anchors(b)
+
+
 CHUNK_CHARS = 256
 CHUNK_OVERLAP = 64
 
@@ -328,6 +351,7 @@ class VectorScreen:
 
     _vecs: list[list[float]] = field(default_factory=list)
     _meta: list[VectorHit] = field(default_factory=list)
+    _docs: dict[str, str] = field(default_factory=dict)
 
     @property
     def backend_name(self) -> str:
@@ -341,9 +365,14 @@ class VectorScreen:
         return len(self._vecs)
 
     # ------------------------------------------------------------ 建索引
+    def document(self, doc_id: str) -> str:
+        """取整篇原文（比锚点时用整篇，避免命中块恰好不含数字）。"""
+        return self._docs.get(doc_id, "")
+
     def add(self, doc_id: str, text: str, tag: str = "", path: str = "") -> int:
         norm = normalize(text, self.cfg)
         chunks = chunk_text(norm)
+        self._docs[doc_id] = norm
         if not chunks:
             return 0
         vecs = self.embedder.encode(chunks)

@@ -1351,7 +1351,8 @@ class App(tk.Tk):
         def job() -> None:
             import time
 
-            from .vector_screen import VectorScreen, make_embedder
+            from .vector_screen import (VectorScreen, make_embedder,
+                                        shared_anchors)
             t0 = time.perf_counter()
             policy = PathPolicy()
             if KEYWORDS.exists():
@@ -1399,6 +1400,9 @@ class App(tk.Tk):
                 total += len(hits)
                 for hit in hits:
                     band, _color, tag = self._score_band(hit.score)
+                    shared = shared_anchors(payload, screen.document(hit.doc_id) or hit.chunk)
+                    if not shared:
+                        band, tag = "同话题（未共享具体事实）", "muted"
                     snippet = hit.chunk.replace("\n", " ")[:52]
                     self._row(hit.doc_id, f"{hit.score:.0%}",
                               f"{band} · 第{hit.chunk_index + 1}块 · {snippet}…",

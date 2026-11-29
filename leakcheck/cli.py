@@ -662,8 +662,12 @@ def cmd_screen(args) -> int:
         print("[无线索] 没有块达到相似度阈值")
         return 0
     print("[语义线索] 以下结果只供人工参考，**不是**泄露证据")
+    from .vector_screen import shared_anchors
+
     for h in hits:
-        print(f"\n   {h.score:.3f}  {h.doc_id}（{h.tag or '-'}）  块 #{h.chunk_index}")
+        shared = shared_anchors(payload, screen.document(h.doc_id) or h.chunk)
+        mark = "" if shared else "  [同话题]"
+        print(f"\n   {h.score:.3f}  {h.doc_id}（{h.tag or '-'}）  块 #{h.chunk_index}{mark}")
         snippet = h.chunk.replace("\n", " ")[:60]
         print(f"          {snippet}…")
     return 0

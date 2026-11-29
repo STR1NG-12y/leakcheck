@@ -294,3 +294,26 @@ class TestCascade(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestAnchors(unittest.TestCase):
+    def test_numbers_and_units(self) -> None:
+        from leakcheck.vector_screen import anchors
+        a = anchors("合同总额 12,800,000 元，分四期支付，逾期按千分之三计")
+        self.assertIn("12800000", a)
+        self.assertIn("四期", a)
+        self.assertIn("千分之三", a)
+
+    def test_shared(self) -> None:
+        from leakcheck.vector_screen import shared_anchors
+        a = "服务期限三十六个月，逾期按千分之三"
+        b = "签了 36 个月，晚一天罚千分之三"
+        self.assertIn("千分之三", shared_anchors(a, b))
+
+    def test_topic_only(self) -> None:
+        from leakcheck.vector_screen import shared_anchors
+        self.assertEqual(
+            shared_anchors("逾期付款罚多少合理？", "合同总额 12,800,000 元"), set())
+
+    def test_short_numbers_ignored(self) -> None:
+        from leakcheck.vector_screen import anchors
+        self.assertNotIn("10", anchors("交期 10 天"))
