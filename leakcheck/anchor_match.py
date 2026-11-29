@@ -16,11 +16,11 @@ def _distinctive(values: set[str]) -> set[str]:
 
 
 def find_anchor_docs(payload: str, docs: list[tuple[str, str]],
-                     min_shared: int = 3) -> list[tuple[str, list[str]]]:
+                     min_shared: int = 5) -> list[tuple[str, list[str]]]:
     """返回 [(文档名, 共享锚点)]，按共享数量降序。
 
-    ``docs`` 是 ``(名称, 原文)`` 列表。阈值 3 是经验值：一两个数字容易巧合，
-    三个以上基本可以确定是同一次抄写。
+    ``docs`` 是 ``(名称, 原文)`` 列表。阈值 5：三四个数字仍可能是巧合
+    （同一批日期、同一档金额），五个以上才当作同一次抄写。
     """
     p = _distinctive(anchors(payload))
     if len(p) < min_shared:

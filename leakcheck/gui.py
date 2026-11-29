@@ -1609,9 +1609,9 @@ class App(tk.Tk):
                 if not result.findings and anchor_rows:
                     total_hits += 1
                     for doc_id, shared in anchor_rows:
-                        self._row(name, "B 级",
+                        self._row(name, "C 级",
                                   f"{doc_id} · 事实重合 {len(shared)} 项："
-                                  f"{'、'.join(shared[:5])}", "bad", cost)
+                                  f"{'、'.join(shared[:5])}", "warn", cost)
                     if hint:
                         self._row(name, "提示", hint, "warn", cost)
                     for warn in result.warnings:

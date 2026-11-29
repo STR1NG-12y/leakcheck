@@ -519,7 +519,7 @@ def cmd_scan(args) -> int:
                 anchor_rows = []
         if anchor_rows:
             for doc_id, shared in anchor_rows:
-                print(f"\n[B] 事实重合（改写成散文/表格形式）")
+                print(f"\n[C] 事实重合（表格改写成散文，且共享 ≥5 个具体事实）")
                 print(f"   命中  {doc_id}")
                 print(f"   共享  {'、'.join(shared[:8])}")
 
