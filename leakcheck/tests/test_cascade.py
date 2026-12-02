@@ -336,3 +336,21 @@ class TestPublicPhraseDrop(unittest.TestCase):
         self.assertLess(len(broken), len(plain))
         for pos, _h in broken:
             self.assertFalse(pos < 15 < pos + cfg.k)
+
+class TestAnchorYearFilter(unittest.TestCase):
+    def test_year_not_shared(self) -> None:
+        from leakcheck.vector_screen import shared_anchors
+        a = "服务期限自2027年1月1日起，共五年"
+        b = "2027年度的预算为 200 万元"
+        shared = shared_anchors(a, b)
+        self.assertNotIn("2027", shared)
+        self.assertNotIn("2027年", shared)
+
+    def test_amount_still_shared(self) -> None:
+        from leakcheck.vector_screen import shared_anchors
+        self.assertIn("200", shared_anchors("不得超过200万元", "限额200万元"))
+
+    def test_year_can_be_kept_on_demand(self) -> None:
+        from leakcheck.vector_screen import shared_anchors
+        shared = shared_anchors("2027年", "2027年", include_years=True)
+        self.assertIn("2027年", shared)

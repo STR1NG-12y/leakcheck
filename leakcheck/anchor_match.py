@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from .vector_screen import anchors
+from .vector_screen import anchors, is_year
 
 
 def _distinctive(values: set[str]) -> set[str]:
-    """去掉像年份的 4 位数字（2026 这种到处都有，说明不了问题）。"""
-    out = set()
-    for v in values:
-        if v.isdigit() and len(v) == 4 and 1900 <= int(v) <= 2100:
-            continue
-        out.add(v)
-    return out
+    """去掉像年份的 4 位数字（与 shared_anchors 同一口径）。"""
+    return {v for v in values if not is_year(v)}
 
 
 def find_anchor_docs(payload: str, docs: list[tuple[str, str]],

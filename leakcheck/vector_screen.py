@@ -114,9 +114,26 @@ def anchors(text: str) -> set[str]:
     return out
 
 
-def shared_anchors(a: str, b: str) -> set[str]:
-    """两段文本共享的具体事实；为空说明只是同话题。"""
-    return anchors(a) & anchors(b)
+def is_year(value: str) -> bool:
+    """像年份的 4 位数字（1900–2100）；到处都有，说明不了问题。
+
+    同时识别 "2027年" 这种带单位后缀的写法。
+    """
+    v = value.replace(" ", "")
+    if v.endswith("年"):
+        v = v[:-1]
+    return v.isdigit() and len(v) == 4 and 1900 <= int(v) <= 2100
+
+
+def shared_anchors(a: str, b: str, include_years: bool = False) -> set[str]:
+    """两段文本共享的具体事实；为空说明只是同话题。
+
+    默认剔除年份：2026、2027 这类数字在合同里随处可见，不能当成“抄了”。
+    """
+    shared = anchors(a) & anchors(b)
+    if include_years:
+        return shared
+    return {v for v in shared if not is_year(v)}
 
 
 CHUNK_CHARS = 256
