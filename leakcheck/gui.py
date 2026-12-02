@@ -19,6 +19,7 @@ import json
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -1255,7 +1256,8 @@ class App(tk.Tk):
             return text or None
         return read_text(path, 16 * 1024 * 1024)
 
-    def _collect_any(self, roots: list[str]) -> list[tuple[str, str, str]]:
+    def _collect_any(self, roots: list[str],
+                     with_time: bool = False) -> list[tuple]:
         """收录用户选中的资料。
 
         规则很简单：**只要是你选的，就当敏感资料**——不再用关键词/路径规则
@@ -1271,10 +1273,15 @@ class App(tk.Tk):
                 return                      # Office 打开时留下的锁文件
             if path.suffix.lower() in skip:
                 return
+            t0 = time.perf_counter()
             text = self._read_any(path)
+            cost = (time.perf_counter() - t0) * 1000
             if not text or not text.strip():
                 return
-            docs.append((path.name, "已收录", text))
+            if with_time:
+                docs.append((path.name, "已收录", text, cost))
+            else:
+                docs.append((path.name, "已收录", text))
 
         for raw in roots:
             path = Path(raw)
@@ -1406,7 +1413,7 @@ class App(tk.Tk):
                 policy.prepend_includes(rules_from_keywords(kw))
             # 用户把文件放进「我的资料\敏感文件」就是"我认为它敏感"，
             # 不再让路径规则二次筛选，否则 .txt/.md 这类会被漏掉。
-            docs = self._collect_any(roots)
+            docs = self._collect_any(roots, with_time=True)
             if not docs:
                 self.events.put(("warn", "没有读到任何内容：\n"
                                  "- docx/pdf 需要解析库（打包版已内置）\n"
@@ -1415,8 +1422,12 @@ class App(tk.Tk):
                 return
             from .cascade import Cascade
             casc = Cascade(self._cfg_public())
-            for doc_id, tag, text in docs:
+            timed: list[tuple[str, str, str, float]] = []
+            for doc_id, tag, text, parse_ms in docs:      # type: ignore[misc]
+                t_add = time.perf_counter()
                 casc.add(doc_id, text, tag, doc_id)
+                total_ms = parse_ms + (time.perf_counter() - t_add) * 1000
+                timed.append((doc_id, tag, text, total_ms))
             target = self._resolve_index_path(out)
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -1426,11 +1437,11 @@ class App(tk.Tk):
             casc.save(target)
             self.events.put(("index", str(target)))
             self.events.put(("timing",
-                             f"建索引 {len(docs)} 份 · 用时 {t_build * 1000:.0f} ms"
-                             f"（{t_build * 1000 / max(len(docs), 1):.0f} ms/份）"))
-            for doc_id, tag, text in docs[:200]:
+                             f"建索引 {len(timed)} 份 · 用时 {t_build * 1000:.0f} ms"
+                             f"（{t_build * 1000 / max(len(timed), 1):.0f} ms/份）"))
+            for doc_id, tag, text, ms in timed[:200]:
                 label = Path(doc_id).name if "\\" in doc_id or "/" in doc_id else doc_id
-                self._row(label, tag or "已收录", f"{len(text)} 字", "ok")
+                self._row(label, tag or "已收录", f"{len(text)} 字", "ok", f"{ms:.1f} ms")
             self.events.put(("status", f"共 {len(docs)} 份，{casc.matcher.stats()['fingerprints']} 个指纹（含骨架）"))
 
         self._start_job("建立索引", job)
