@@ -1398,6 +1398,8 @@ class App(tk.Tk):
         kw = self.build_kw.get().strip()
 
         def job() -> None:
+            import time
+            t0_build = time.perf_counter()
             policy = PathPolicy()
             if kw and Path(kw).exists():
                 from .pathpolicy import rules_from_keywords
@@ -1420,8 +1422,12 @@ class App(tk.Tk):
                 target.parent.mkdir(parents=True, exist_ok=True)
             except OSError:
                 pass
+            t_build = time.perf_counter() - t0_build
             casc.save(target)
             self.events.put(("index", str(target)))
+            self.events.put(("timing",
+                             f"建索引 {len(docs)} 份 · 用时 {t_build * 1000:.0f} ms"
+                             f"（{t_build * 1000 / max(len(docs), 1):.0f} ms/份）"))
             for doc_id, tag, text in docs[:200]:
                 label = Path(doc_id).name if "\\" in doc_id or "/" in doc_id else doc_id
                 self._row(label, tag or "已收录", f"{len(text)} 字", "ok")
