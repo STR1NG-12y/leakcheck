@@ -1483,6 +1483,7 @@ class App(tk.Tk):
                         detail += f"　·　{hint}"
                     self._row(name, "无线索", detail, "ok", cost)
                     continue
+                # 一行一个“待检测 → 敏感文档”的对应关系，避免只看到敏感库名字
                 for pii_hit in pii_hits:
                     tag = {"P0": "bad", "P1": "warn", "P2": "muted"}[pii_hit.level]
                     self._row(name, f"{pii_hit.level} 隐私",
@@ -1494,9 +1495,9 @@ class App(tk.Tk):
                     shared = shared_anchors(payload, screen.document(hit.doc_id) or hit.chunk)
                     if not shared:
                         band, tag = "同话题（未共享具体事实）", "muted"
-                    snippet = hit.chunk.replace("\n", " ")[:52]
-                    self._row(hit.doc_id, f"{hit.score:.0%}",
-                              f"{band} · 第{hit.chunk_index + 1}块 · {snippet}…",
+                    snippet = hit.chunk.replace("\n", " ")[:48]
+                    self._row(name, f"{hit.score:.0%}",
+                              f"↔ {hit.doc_id} · {band} · 第{hit.chunk_index + 1}块 · {snippet}…",
                               tag, cost)
 
             cost = time.perf_counter() - t0
