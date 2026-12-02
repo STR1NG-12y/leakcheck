@@ -723,9 +723,10 @@ class App(tk.Tk):
         self._source_binding[id(self.screen_index)] = (self.screen_source, "index")
         self._source_binding[id(self.screen_dir)] = (self.screen_source, "dir")
         self._apply_source(self.screen_source)
+        # 与 ③ 两阶扫描保持一致：可选文件夹，也可多选文件
         self._form_row(card, "待检测文件", self.screen_file,
-                      lambda _btn: self._pick_file_for(
-                          self.screen_file, "选择待检测文件"))
+                       self._path_picker(self.screen_file, "选择待检测内容",
+                                         DATA_PAYLOAD, PAYLOAD_TYPES))
 
         from .vector_screen import available_backends, find_local_models
         state = available_backends()
