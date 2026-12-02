@@ -1051,11 +1051,41 @@ class App(tk.Tk):
             self._set_status("索引已删除")
 
     # ------------------------------------------------------------ 结果区
+    RESULT_MIN_H = 148          # 拖到最小时还能看到表头 + 两行
+    RESULT_DEFAULT_H = 228
+
     def _build_results(self) -> None:
+        # 拖动条：贴在结果区上边缘，上下拖可以改高度
+        grip = tk.Frame(self.main, bg=BORDER, height=5, cursor="sb_v_double_arrow")
+        grip.pack(side="bottom", fill="x", padx=28)
+        grip.bind("<Enter>", lambda _e: grip.configure(bg=ACCENT_LIGHT))
+        grip.bind("<Leave>", lambda _e: grip.configure(bg=BORDER))
+        self._grip = grip
+
         frame = tk.Frame(self.main, bg=CARD, highlightbackground=BORDER,
-                         highlightthickness=1, height=228)
-        frame.pack(side="bottom", fill="x", padx=28, pady=(6, 12))
+                         highlightthickness=1, height=self.RESULT_DEFAULT_H)
+        frame.pack(side="bottom", fill="x", padx=28, pady=(0, 12))
         frame.pack_propagate(False)
+        self.result_frame = frame
+        self._expanded = False
+
+        def start_drag(event) -> None:
+            self._drag_y = event.y_root
+            self._drag_h = frame.winfo_height()
+
+        def on_drag(event) -> None:
+            if not hasattr(self, "_drag_y"):
+                return
+            delta = self._drag_y - event.y_root
+            new_h = max(self.RESULT_MIN_H, min(self._drag_h + delta,
+                                               self.winfo_height() - 150))
+            frame.configure(height=new_h)
+            self._expanded = False
+            self.expand_btn.config(text="⤢ 放大")
+
+        grip.bind("<Button-1>", start_drag)
+        grip.bind("<B1-Motion>", on_drag)
+        grip.bind("<ButtonRelease-1>", lambda _e: setattr(self, "_drag_y", None))
 
         head = tk.Frame(frame, bg=CARD)
         head.pack(fill="x", padx=14, pady=(8, 4))
@@ -1065,6 +1095,8 @@ class App(tk.Tk):
         self.result_hint.pack(side="left", padx=12)
         self.time_lbl = tk.Label(head, text="", bg=CARD, fg=MUTED, font=FONT_SMALL)
         self.time_lbl.pack(side="right", padx=12)
+        self.expand_btn = self._soft_button(head, "⤢ 放大", self.toggle_expand, pad=10)
+        self.expand_btn.pack(side="right", padx=(0, 8))
         self.hist_btn = self._soft_button(head, "历史 (0)", self._show_history, pad=10)
         self.hist_btn.pack(side="right", padx=(0, 8))
 
@@ -1111,6 +1143,18 @@ class App(tk.Tk):
         self.bind("<F5>", lambda _e: self._run_current())
         self.bind("<Control-o>", lambda _e: self._pick_build_dir())
         self.bind("<Escape>", lambda _e: self.destroy())
+
+    def toggle_expand(self) -> None:
+        """把结果区在「默认高度」和「铺满窗口」之间切换。"""
+        if getattr(self, "_expanded", False):
+            self.result_frame.configure(height=self.RESULT_DEFAULT_H)
+            self.expand_btn.config(text="⤢ 放大")
+            self._expanded = False
+            return
+        tall = max(self.RESULT_DEFAULT_H + 120, self.winfo_height() - 170)
+        self.result_frame.configure(height=tall)
+        self.expand_btn.config(text="⤡ 还原")
+        self._expanded = True
 
     def _archive_run(self, title: str) -> None:
         """把刚跑完的结果存进本次会话的历史。"""
