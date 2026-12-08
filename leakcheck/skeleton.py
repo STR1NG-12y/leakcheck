@@ -282,17 +282,22 @@ def skeletonize(text: str, phrases: tuple[str, ...] = ()) -> Skeleton:
     spans: list[tuple[int, int]] = []
     breaks: set[int] = set()
     drop = _phrase_regex(phrases)
+    # 一次扫出所有公共短语区间（逐位置 match 是 O(n×短语数)，这里降到 O(n)）
+    drops: dict[int, int] = {}
+    if drop is not None:
+        for m in drop.finditer(text):
+            if m.end() > m.start():
+                drops[m.start()] = m.end()
     i, n = 0, len(text)
 
     while i < n:
         # 0) 公共引用：整段跳过，并在骨架里留一个断点
-        if drop is not None:
-            m = drop.match(text, i)
-            if m and m.end() > i:
-                breaks.add(len(out))
-                spans.append((i, m.end() - i))
-                i = m.end()
-                continue
+        end = drops.get(i)
+        if end is not None:
+            breaks.add(len(out))
+            spans.append((i, end - i))
+            i = end
+            continue
         ch = text[i]
 
         # 1) 阿拉伯数字（含负号/小数/千分位）→ [NUM:v]

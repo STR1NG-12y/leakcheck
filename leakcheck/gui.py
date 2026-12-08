@@ -171,6 +171,7 @@ class App(tk.Tk):
         self._source_buttons: dict = {}
         self._public_ref = None
         self.runs: list[dict] = []          # 本次会话的检测历史
+        self._parse_cache = None            # 解析缓存，_ensure_cache() 里创建
         self.current_page = "build"
 
         self._ensure_data_files()
@@ -1241,10 +1242,19 @@ class App(tk.Tk):
             action()
 
     def _read_any(self, path: Path) -> str | None:
-        """任意格式取文本：Office/PDF 走 T0 解析，其它按纯文本读。"""
+        """任意格式取文本：Office/PDF 走 T0 解析，其它按纯文本读。
+
+        解析结果按文件内容哈希缓存——同一份文件第二次建索引时直接复用，
+        图片 OCR 那种 3~5 秒的开销基本只剩第一次。
+        """
         suffix = path.suffix.lower()
         if suffix in {".docx", ".doc", ".xlsx", ".xls", ".pptx", ".pdf",
                       ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}:
+            from .cache import digest_of
+            digest = digest_of(path)
+            cached = self._parse_cache.get(digest) if self._parse_cache else None
+            if cached:
+                return cached
             try:
                 parsed = parse(path)
             except RuntimeError as exc:
@@ -1253,6 +1263,8 @@ class App(tk.Tk):
             except Exception:                      # noqa: BLE001
                 return None
             text = "\n\n".join(b.text for b in parsed.blocks)
+            if text and self._parse_cache:
+                self._parse_cache.put(digest, path.name, text)
             return text or None
         return read_text(path, 16 * 1024 * 1024)
 
@@ -1407,6 +1419,10 @@ class App(tk.Tk):
         def job() -> None:
             import time
             t0_build = time.perf_counter()
+            self._ensure_cache()
+            if self._parse_cache:
+                self._parse_cache.hits = 0
+                self._parse_cache.misses = 0
             policy = PathPolicy()
             if kw and Path(kw).exists():
                 from .pathpolicy import rules_from_keywords
@@ -1436,9 +1452,13 @@ class App(tk.Tk):
             t_build = time.perf_counter() - t0_build
             casc.save(target)
             self.events.put(("index", str(target)))
+            cache_txt = ""
+            if self._parse_cache and self._parse_cache.hits:
+                cache_txt = f" · 缓存命中 {self._parse_cache.hits} 份"
             self.events.put(("timing",
                              f"建索引 {len(timed)} 份 · 用时 {t_build * 1000:.0f} ms"
-                             f"（{t_build * 1000 / max(len(timed), 1):.0f} ms/份）"))
+                             f"（{t_build * 1000 / max(len(timed), 1):.0f} ms/份）"
+                             f"{cache_txt}"))
             for doc_id, tag, text, ms in timed[:200]:
                 label = Path(doc_id).name if "\\" in doc_id or "/" in doc_id else doc_id
                 self._row(label, tag or "已收录", f"{len(text)} 字", "ok", f"{ms:.1f} ms")
@@ -1571,6 +1591,16 @@ class App(tk.Tk):
         self._start_job("语义筛选", job)
 
     # ------------------------------------------------------------ 任务：两阶扫描
+    def _ensure_cache(self):
+        """解析缓存放在索引目录旁边，关程序也不丢。"""
+        if self._parse_cache is not None:
+            return
+        try:
+            from .cache import ParseCache
+            self._parse_cache = ParseCache(DATA_INDEX / "解析缓存.db")
+        except Exception:                        # noqa: BLE001
+            self._parse_cache = None
+
     def _cfg_public(self):
         """把 公共引用.txt 的短语注入配置，建索引/查询两侧共用。"""
         try:
